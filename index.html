@@ -69,6 +69,8 @@ nav button[aria-current=page]{color:var(--blue)}
   <h1>Overall Summary</h1>
   <div class="two totals">
     <div class="card"><span class="big" id="allHours">0.00</span><span class="small">Total Hours Worked</span></div>
+    <div class="card"><span class="big" id="allReg">0.00</span><span class="small">Total Regular Hours</span></div>
+    <div class="card"><span class="big" id="allOt">0.00</span><span class="small">Total Overtime Hours</span></div>
     <div class="card"><span class="big" id="allDouble">0.00</span><span class="small">Total Sunday Double-Time Hours</span></div>
   </div>
   <div class="seg">
@@ -168,8 +170,23 @@ function weekStats() {
   for (const w of Object.values(weeks)) {
     w.full = w.days.size === 7;
     w.double = w.full ? w.sunday : 0;
+    w.ot = Math.max(0, w.min - w.double - 2400); // over 40 hours, double-time not counted
+    w.reg = w.min - w.double - w.ot;
   }
   return weeks;
+}
+
+/* Overtime minutes per shift, in date order, so months that split a week get the right share. */
+function overtimeByShift(weeks) {
+  const worked = {}, ot = {};
+  for (const s of [...shifts].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))) {
+    const k = weekKey(s.date);
+    if (weeks[k].full && parseDate(s.date).getDay() === 0) { ot[s.id] = 0; continue; }
+    const before = worked[k] || 0;
+    worked[k] = before + minutes(s);
+    ot[s.id] = Math.max(0, worked[k] - 2400) - Math.max(0, before - 2400);
+  }
+  return ot;
 }
 
 /* ---------- Rendering ---------- */
@@ -205,6 +222,9 @@ function renderSummary(weeks) {
   const all = Object.values(weeks);
   $('allHours').textContent = hrs(all.reduce((t, w) => t + w.min, 0));
   $('allDouble').textContent = hrs(all.reduce((t, w) => t + w.double, 0));
+  $('allReg').textContent = hrs(all.reduce((t, w) => t + w.reg, 0));
+  $('allOt').textContent = hrs(all.reduce((t, w) => t + w.ot, 0));
+  const otShift = overtimeByShift(weeks);
   const none = '<div class="small">No periods with hours yet.</div>';
   const show = min => filter === 'all' || min > 0;
 
@@ -212,10 +232,12 @@ function renderSummary(weeks) {
   const today = dateKey(new Date());
   const weekStarts = Array.from({ length: 53 }, (_, i) => dateKey(addDays(new Date(2026, 11, 6), i * 7)));
   for (const k of recentFirst(weekStarts, today)) {
-    const w = weeks[k] || { min: 0, double: 0, full: false };
+    const w = weeks[k] || { min: 0, reg: 0, ot: 0, double: 0, full: false };
     if (!show(w.min)) continue;
     html += '<div class="row"><strong>Week Starting ' + fmtDate(k) + '</strong>' + pairs([
       ['Total Hours', hrs(w.min)],
+      ['Regular Hours', hrs(w.reg)],
+      ['Overtime Hours', hrs(w.ot)],
       ['7-Day Week?', yesNo(w.full)],
       ['Sunday Double-Time Hours', hrs(w.double)]
     ]) + '</div>';
@@ -227,15 +249,16 @@ function renderSummary(weeks) {
   for (const k of recentFirst(monthStarts, today)) {
     const first = parseDate(k);
     const prefix = k.slice(0, 7);
-    let min = 0, dbl = 0;
+    let min = 0, dbl = 0, ot = 0;
     for (const s of shifts) {
       if (!s.date.startsWith(prefix)) continue;
       min += minutes(s);
+      ot += otShift[s.id];
       if (parseDate(s.date).getDay() === 0 && weeks[weekKey(s.date)].full) dbl += minutes(s);
     }
     if (!show(min)) continue;
     html += '<div class="row"><strong>' + first.toLocaleDateString('en-US', {month:'long', year:'numeric'}) + '</strong>' +
-      pairs([['Total Hours', hrs(min)], ['Sunday Double-Time Hours', hrs(dbl)]]) + '</div>';
+      pairs([['Total Hours', hrs(min)], ['Regular Hours', hrs(min - ot - dbl)], ['Overtime Hours', hrs(ot)], ['Sunday Double-Time Hours', hrs(dbl)]]) + '</div>';
   }
   $('months').innerHTML = html || none;
 
