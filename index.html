@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hours">
+<meta name="color-scheme" content="light dark">
+<title>Work Hours</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--text:#111;--sub:#6c6c70;--line:#d8d8dc;--field:#f2f2f7;--blue:#0066d6;--red:#d70015;--green:#146c2e;--greenbg:#d4f5dc}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--sub:#a1a1a6;--line:#38383a;--field:#2c2c2e;--blue:#409cff;--red:#ff6961;--green:#6ee787;--greenbg:#123d20}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 90px) calc(env(safe-area-inset-left) + 14px)}
+[hidden]{display:none!important}
+h1{font-size:28px;margin:6px 0 12px}
+h2{font-size:19px;margin:22px 2px 8px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+label{display:block;min-width:0;font-size:13px;color:var(--sub);font-weight:600}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;height:46px;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--text);font:16px -apple-system,sans-serif}
+input::-webkit-date-and-time-value{text-align:left}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+button{min-height:46px;border:0;border-radius:11px;padding:8px 14px;font:600 16px -apple-system,sans-serif;background:var(--field);color:var(--blue);cursor:pointer}
+button.primary{background:var(--blue);color:#fff;width:100%;margin-top:12px}
+@media (prefers-color-scheme:dark){button.primary{color:#000}}
+button.danger{color:var(--red)}
+#cancel{width:100%;margin-top:8px}
+.msg{margin:8px 2px 0;font-size:14px;color:var(--sub);min-height:1em}
+.msg.err{color:var(--red)}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0}
+dt{color:var(--sub);font-size:14px}
+dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;background:var(--greenbg);color:var(--green);border-radius:20px;padding:1px 12px;font-weight:700}
+.actions{margin-top:12px}
+.totals .card{margin:0;text-align:center}
+.big{display:block;font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+.small{font-size:13px;color:var(--sub)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:var(--line);border-radius:12px;padding:3px;margin-top:14px}
+.seg button{background:transparent;color:var(--text);min-height:44px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px #0003}
+.row{padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row strong{display:block;margin-bottom:4px}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-top:1px solid var(--line);padding:4px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+nav button{background:none;color:var(--sub);border-radius:0;font-size:12px;min-height:54px}
+nav button span{display:block;font-size:22px;line-height:1.2}
+nav button[aria-current=page]{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<section id="tab-log">
+  <h1>Shift Log</h1>
+  <form id="form" class="card">
+    <label>Date<input type="date" id="date" required></label>
+    <div class="two">
+      <label>Start Time<input type="time" id="start" required></label>
+      <label>End Time<input type="time" id="end" required></label>
+    </div>
+    <button class="primary" id="submit">Add Shift</button>
+    <button type="button" id="cancel" hidden>Cancel Edit</button>
+    <p class="msg" id="formMsg" role="status"></p>
+  </form>
+  <div id="list"></div>
+</section>
+
+<section id="tab-summary" hidden>
+  <h1>Overall Summary</h1>
+  <div class="two totals">
+    <div class="card"><span class="big" id="allHours">0.00</span><span class="small">Total Hours Worked</span></div>
+    <div class="card"><span class="big" id="allDouble">0.00</span><span class="small">Total Sunday Double-Time Hours</span></div>
+  </div>
+  <div class="seg">
+    <button type="button" data-filter="all">All Periods</button>
+    <button type="button" data-filter="active">Active Only</button>
+  </div>
+  <h2>Weekly Overview</h2>
+  <div class="card" id="weeks"></div>
+  <h2>Monthly Overview</h2>
+  <div class="card" id="months"></div>
+  <h2>Backup &amp; Setup</h2>
+  <div class="card">
+    <div class="two" style="margin-top:0">
+      <button type="button" id="export">Export Backup (JSON)</button>
+      <button type="button" id="import">Import Backup (JSON)</button>
+    </div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <p class="msg" id="backupMsg" role="status"></p>
+    <p class="small">In Safari, tap Share → “Add to Home Screen”, then log only from that icon.<br>The icon and Safari store data separately, so export a backup often.</p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button type="button" data-tab="log" aria-current="page"><span>🕒</span>Shift Log</button>
+  <button type="button" data-tab="summary"><span>📊</span>Overall Summary</button>
+</nav>
+
+<script>
+'use strict';
+const KEY = 'workHoursTracker.v1';
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const $ = id => document.getElementById(id);
+let editingId = null;
+let filter = 'all';
+
+/* ---------- Dates (always local time, never UTC) ---------- */
+const pad = n => String(n).padStart(2, '0');
+const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const dateKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const weekKey = s => { const d = parseDate(s); return dateKey(addDays(d, -d.getDay())); };
+const fmtDate = s => parseDate(s).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+const fmtTime = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + pad(m) + (h < 12 ? ' AM' : ' PM'); };
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const minutes = s => (toMin(s.end) - toMin(s.start) + 1440) % 1440;
+const hrs = min => (min / 60).toFixed(2);
+
+/* ---------- Storage ---------- */
+function validShift(s) {
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && dateKey(parseDate(s.date)) === s.date &&
+    time.test(s.start) && time.test(s.end) && s.start !== s.end;
+}
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clean = s => ({ id: typeof s.id === 'string' && s.id ? s.id : newId(), date: s.date, start: s.start, end: s.end });
+
+function load() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    if (!raw) return [];
+    const data = JSON.parse(raw);
+    const good = data.filter(validShift).map(clean);
+    if (good.length !== data.length) localStorage.setItem(KEY + '.damaged', raw);
+    return good;
+  } catch (e) {
+    try { if (raw) localStorage.setItem(KEY + '.damaged', raw); } catch (_) {}
+    setTimeout(() => alert('Saved data could not be read. Import your latest backup.'));
+    return [];
+  }
+}
+let shifts = load();
+
+function save(next) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch (e) {
+    alert('Could not save. Check that Private Browsing is off and storage is not full.');
+    return false;
+  }
+  shifts = next;
+  render();
+  return true;
+}
+
+/* ---------- Calculations ---------- */
+function weekStats() {
+  const weeks = {};
+  for (const s of shifts) {
+    const k = weekKey(s.date);
+    const w = weeks[k] || (weeks[k] = { min: 0, sunday: 0, days: new Set() });
+    w.min += minutes(s);
+    w.days.add(s.date);
+    if (parseDate(s.date).getDay() === 0) w.sunday += minutes(s);
+  }
+  for (const w of Object.values(weeks)) {
+    w.full = w.days.size === 7;
+    w.double = w.full ? w.sunday : 0;
+  }
+  return weeks;
+}
+
+/* ---------- Rendering ---------- */
+const yesNo = v => v ? '<span class="badge">Yes</span>' : 'No';
+const pairs = rows => '<dl>' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl>';
+
+function renderList(weeks) {
+  const sorted = [...shifts].sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
+  $('list').innerHTML = sorted.map(s => {
+    const day = parseDate(s.date).getDay();
+    const wk = weekKey(s.date);
+    const full = weeks[wk].full;
+    return '<article class="card">' + pairs([
+      ['Date', fmtDate(s.date)],
+      ['Day', DAYS[day]],
+      ['Start Time', fmtTime(s.start)],
+      ['End Time', fmtTime(s.end)],
+      ['Hours Worked', hrs(minutes(s))],
+      ['Week Starting', fmtDate(wk)],
+      ['Worked All 7 Days This Week?', yesNo(full)],
+      ['Sunday Double-Time Hours', hrs(day === 0 && full ? minutes(s) : 0)]
+    ]) + '<div class="two actions">' +
+      '<button type="button" data-edit="' + escapeAttr(s.id) + '">Edit</button>' +
+      '<button type="button" class="danger" data-del="' + escapeAttr(s.id) + '">Delete</button></div></article>';
+  }).join('') || '<div class="card small">No shifts yet. Add your first one above.</div>';
+}
+const escapeAttr = v => v.replace(/[&"<>]/g, c => '&#' + c.charCodeAt(0) + ';');
+
+function renderSummary(weeks) {
+  const all = Object.values(weeks);
+  $('allHours').textContent = hrs(all.reduce((t, w) => t + w.min, 0));
+  $('allDouble').textContent = hrs(all.reduce((t, w) => t + w.double, 0));
+  const none = '<div class="small">No periods with hours yet.</div>';
+  const show = min => filter === 'all' || min > 0;
+
+  let html = '';
+  for (let i = 0; i < 53; i++) {
+    const k = dateKey(addDays(new Date(2026, 11, 6), i * 7));
+    const w = weeks[k] || { min: 0, double: 0, full: false };
+    if (!show(w.min)) continue;
+    html += '<div class="row"><strong>Week Starting ' + fmtDate(k) + '</strong>' + pairs([
+      ['Total Hours', hrs(w.min)],
+      ['7-Day Week?', yesNo(w.full)],
+      ['Sunday Double-Time Hours', hrs(w.double)]
+    ]) + '</div>';
+  }
+  $('weeks').innerHTML = html || none;
+
+  html = '';
+  for (let i = 0; i < 12; i++) {
+    const first = new Date(2026, 11 + i, 1);
+    const prefix = dateKey(first).slice(0, 7);
+    let min = 0, dbl = 0;
+    for (const s of shifts) {
+      if (!s.date.startsWith(prefix)) continue;
+      min += minutes(s);
+      if (parseDate(s.date).getDay() === 0 && weeks[weekKey(s.date)].full) dbl += minutes(s);
+    }
+    if (!show(min)) continue;
+    html += '<div class="row"><strong>' + first.toLocaleDateString('en-US', {month:'long', year:'numeric'}) + '</strong>' +
+      pairs([['Total Hours', hrs(min)], ['Sunday Double-Time Hours', hrs(dbl)]]) + '</div>';
+  }
+  $('months').innerHTML = html || none;
+
+  document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.filter === filter));
+}
+
+function render() {
+  const weeks = weekStats();
+  renderList(weeks);
+  renderSummary(weeks);
+}
+
+/* ---------- Add / Edit / Delete ---------- */
+function say(id, text, isError) {
+  $(id).textContent = text;
+  $(id).classList.toggle('err', !!isError);
+}
+
+function resetForm() {
+  editingId = null;
+  $('form').reset();
+  $('date').value = dateKey(new Date());
+  $('submit').textContent = 'Add Shift';
+  $('cancel').hidden = true;
+}
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const shift = { id: editingId || newId(), date: $('date').value, start: $('start').value.slice(0, 5), end: $('end').value.slice(0, 5) };
+  if (!validShift(shift)) return say('formMsg', 'Enter a date and two different times.', true);
+  const others = shifts.filter(s => s.id !== shift.id);
+  if (others.some(s => s.date === shift.date && s.start === shift.start && s.end === shift.end) &&
+      !confirm('This exact shift is already logged. Save it again?')) return;
+  const wasEdit = !!editingId;
+  if (!save([...others, shift])) return;
+  resetForm();
+  say('formMsg', (wasEdit ? 'Updated ' : 'Added ') + fmtDate(shift.date) + ': ' + hrs(minutes(shift)) + ' hours.');
+});
+
+$('cancel').addEventListener('click', () => { resetForm(); say('formMsg', ''); });
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const s = shifts.find(x => x.id === (b.dataset.edit || b.dataset.del));
+  if (!s) return;
+  if (b.dataset.edit) {
+    editingId = s.id;
+    $('date').value = s.date;
+    $('start').value = s.start;
+    $('end').value = s.end;
+    $('submit').textContent = 'Save Changes';
+    $('cancel').hidden = false;
+    say('formMsg', 'Editing the shift from ' + fmtDate(s.date) + '.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (confirm('Delete the shift on ' + fmtDate(s.date) + ', ' + fmtTime(s.start) + ' to ' + fmtTime(s.end) + '?')) {
+    if (save(shifts.filter(x => x.id !== s.id)) && editingId === s.id) resetForm();
+    say('formMsg', '');
+  }
+});
+
+/* ---------- Tabs and filter ---------- */
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach(x => x.removeAttribute('aria-current'));
+  b.setAttribute('aria-current', 'page');
+  $('tab-log').hidden = b.dataset.tab !== 'log';
+  $('tab-summary').hidden = b.dataset.tab !== 'summary';
+  window.scrollTo(0, 0);
+}));
+document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
+  filter = b.dataset.filter;
+  render();
+}));
+
+/* ---------- Backup ---------- */
+$('export').addEventListener('click', async () => {
+  const name = 'work-hours-backup-' + dateKey(new Date()) + '.json';
+  const text = JSON.stringify({ app: 'work-hours', version: 1, shifts }, null, 2);
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return say('backupMsg', 'Backup shared.');
+    } catch (e) {
+      if (e.name === 'AbortError') return say('backupMsg', 'Export cancelled.');
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  say('backupMsg', 'Backup download started.');
+});
+
+$('import').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data) ? data : data.shifts;
+    if (!Array.isArray(list) || !list.every(validShift)) throw new Error('invalid');
+    if (!confirm('Replace your ' + shifts.length + ' saved shift(s) with ' + list.length + ' from this backup?')) return;
+    const seen = new Set();
+    const next = list.map(clean).map(s => {
+      if (seen.has(s.id)) s.id = newId();
+      seen.add(s.id);
+      return s;
+    });
+    if (save(next)) { resetForm(); say('backupMsg', 'Imported ' + next.length + ' shift(s).'); }
+  } catch (e) {
+    say('backupMsg', 'That file is not a valid backup. Nothing was changed.', true);
+  }
+});
+
+window.addEventListener('storage', e => { if (e.key === KEY) { shifts = load(); render(); } });
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+resetForm();
+render();
+</script>
+</body>
+</html>
