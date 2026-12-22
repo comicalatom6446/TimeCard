@@ -198,6 +198,9 @@ function renderList(weeks) {
 }
 const escapeAttr = v => v.replace(/[&"<>]/g, c => '&#' + c.charCodeAt(0) + ';');
 
+/* Current period first, then older ones; periods that haven't started go last, soonest first. */
+const recentFirst = (keys, today) => [...keys.filter(k => k <= today).reverse(), ...keys.filter(k => k > today)];
+
 function renderSummary(weeks) {
   const all = Object.values(weeks);
   $('allHours').textContent = hrs(all.reduce((t, w) => t + w.min, 0));
@@ -206,8 +209,9 @@ function renderSummary(weeks) {
   const show = min => filter === 'all' || min > 0;
 
   let html = '';
-  for (let i = 0; i < 53; i++) {
-    const k = dateKey(addDays(new Date(2026, 11, 6), i * 7));
+  const today = dateKey(new Date());
+  const weekStarts = Array.from({ length: 53 }, (_, i) => dateKey(addDays(new Date(2026, 11, 6), i * 7)));
+  for (const k of recentFirst(weekStarts, today)) {
     const w = weeks[k] || { min: 0, double: 0, full: false };
     if (!show(w.min)) continue;
     html += '<div class="row"><strong>Week Starting ' + fmtDate(k) + '</strong>' + pairs([
@@ -219,9 +223,10 @@ function renderSummary(weeks) {
   $('weeks').innerHTML = html || none;
 
   html = '';
-  for (let i = 0; i < 12; i++) {
-    const first = new Date(2026, 11 + i, 1);
-    const prefix = dateKey(first).slice(0, 7);
+  const monthStarts = Array.from({ length: 12 }, (_, i) => dateKey(new Date(2026, 11 + i, 1)));
+  for (const k of recentFirst(monthStarts, today)) {
+    const first = parseDate(k);
+    const prefix = k.slice(0, 7);
     let min = 0, dbl = 0;
     for (const s of shifts) {
       if (!s.date.startsWith(prefix)) continue;
